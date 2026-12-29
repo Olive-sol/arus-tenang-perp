@@ -120,6 +120,16 @@ async function targets(equity) {
   return { want: out, prices };
 }
 
+let increments = null;
+async function qtyIncrement(symbol) {
+  if (!increments) {
+    increments = new Map();
+    const doc = await api('/v1/instruments?asset_class=crypto&limit=500');
+    for (const i of doc.items || []) increments.set(i.symbol, Number(i.qty_increment || 0));
+  }
+  return increments.get(symbol) || 0;
+}
+
 async function cycle() {
   const [account, posList] = await Promise.all([api('/v1/account'), api('/v1/positions')]);
   const equity = Number(account.equity);
@@ -140,7 +150,10 @@ async function cycle() {
     // One tranche per cycle, capped below the venue's 25%-of-equity order rule.
     const capQty = (equity * ORDER_CAP_FRAC) / price;
     deltaQty = Math.max(-capQty, Math.min(capQty, deltaQty));
-    const qty = Math.abs(deltaQty).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+    const inc = await qtyIncrement(symbol);
+    let qtyNum = Math.abs(deltaQty);
+    if (inc > 0) qtyNum = Math.floor(qtyNum / inc + 1e-9) * inc;
+    const qty = qtyNum.toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
     if (!(Number(qty) > 0)) continue;
     state.seq += 1; saveState(state);
     const clientOrderId = `mf1.${commit8}.${state.seq}`;
