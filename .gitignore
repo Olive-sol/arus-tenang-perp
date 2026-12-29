@@ -1,0 +1,5 @@
+*.secret.json
+agent-secret.json
+state.json
+bot.log
+.env
